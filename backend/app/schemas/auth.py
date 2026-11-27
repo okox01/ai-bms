@@ -1,7 +1,7 @@
 import re
 import uuid
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 # Bangladeshi mobile numbers: 01 + operator digit 3-9 + 8 digits,
 # optionally written with the country code 88 or +88 in front.
@@ -88,3 +88,16 @@ class MeResponse(BaseModel):
     tenant_id: uuid.UUID
     tenant_name: str
     role: str
+
+
+class ChangePasswordRequest(BaseModel):
+    """What a logged-in user sends to change their own password."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def new_must_differ(self) -> "ChangePasswordRequest":
+        if self.new_password == self.current_password:
+            raise ValueError("The new password must be different from the current one.")
+        return self

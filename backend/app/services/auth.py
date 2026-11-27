@@ -5,7 +5,13 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import Membership, Tenant, User
-from app.schemas.auth import LoginRequest, SignupRequest, SignupResponse, TokenResponse
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    LoginRequest,
+    SignupRequest,
+    SignupResponse,
+    TokenResponse,
+)
 
 
 class EmailAlreadyRegisteredError(Exception):
@@ -18,6 +24,10 @@ class InvalidCredentialsError(Exception):
 
 class NoBusinessAccessError(Exception):
     """The login is correct, but the user has no active business to work in."""
+
+
+class WrongCurrentPasswordError(Exception):
+    """The 'current password' typed while changing passwords is wrong."""
 
 
 class BusinessSelectionRequiredError(Exception):
@@ -110,3 +120,11 @@ def login(db: Session, data: LoginRequest) -> TokenResponse:
         tenant_name=tenant.name,
         role=membership.role,
     )
+
+
+def change_password(db: Session, user: User, data: ChangePasswordRequest) -> None:
+    """Replace the user's password, after proving they know the current one."""
+    if not verify_password(data.current_password, user.password_hash):
+        raise WrongCurrentPasswordError
+    user.password_hash = hash_password(data.new_password)
+    db.commit()

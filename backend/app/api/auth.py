@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentContext, get_current_context
 from app.core.database import get_db
 from app.schemas.auth import (
+    ChangePasswordRequest,
     LoginRequest,
     MeResponse,
     SignupRequest,
@@ -15,6 +16,8 @@ from app.services.auth import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
     NoBusinessAccessError,
+    WrongCurrentPasswordError,
+    change_password,
     login,
     signup_business,
 )
@@ -83,3 +86,26 @@ def me(context: CurrentContext = Depends(get_current_context)) -> MeResponse:
         tenant_name=context.tenant.name,
         role=context.role,
     )
+
+
+@router.post(
+    "/change-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        400: {"description": "The current password is incorrect."},
+        401: {"description": "Not authenticated."},
+    },
+)
+def change_password_endpoint(
+    data: ChangePasswordRequest,
+    context: CurrentContext = Depends(get_current_context),
+    db: Session = Depends(get_db),
+) -> None:
+    """Change your own password. Requires your current password."""
+    try:
+        change_password(db, context.user, data)
+    except WrongCurrentPasswordError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The current password is incorrect.",
+        ) from None
