@@ -1,0 +1,63 @@
+from dataclasses import dataclass
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import InvalidTokenError, decode_access_token
+from app.models import Membership, Tenant, User
+
+# Reads the "Authorization: Bearer <token>" header. auto_error=False lets us
+# return our own consistent 401 instead of FastAPI's default response.
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+@dataclass(frozen=True)
+class CurrentContext:
+    """Who is making this request, in which business, with which role."""
+
+    user: User
+    tenant: Tenant
+    role: str
+
+
+def _not_authenticated() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Not authenticated.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def get_current_context(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> CurrentContext:
+    """Check the token, then confirm in the database that access is still allowed."""
+    if credentials is None:
+        raise _not_authenticated()
+
+    try:
+        token = decode_access_token(credentials.credentials)
+    except InvalidTokenError:
+        raise _not_authenticated()
+
+    # The token proves who they WERE when they logged in. The database says
+    # whether they are STILL allowed: user active, business active, still a member.
+    row = db.execute(
+        select(User, Tenant, Membership.role)
+        .join(Membership, Membership.user_id == User.id)
+        .join(Tenant, Tenant.id == Membership.tenant_id)
+        .where(
+            User.id == token.user_id,
+            Tenant.id == token.tenant_id,
+            User.is_active.is_(True),
+            Tenant.is_active.is_(True),
+        )
+    ).first()
+    if row is None:
+        raise _not_authenticated()
+
+    return CurrentContext(user=row.User, tenant=row.Tenant, role=row.role)

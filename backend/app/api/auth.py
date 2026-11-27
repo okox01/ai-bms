@@ -1,8 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import CurrentContext, get_current_context
 from app.core.database import get_db
-from app.schemas.auth import LoginRequest, SignupRequest, SignupResponse, TokenResponse
+from app.schemas.auth import (
+    LoginRequest,
+    MeResponse,
+    SignupRequest,
+    SignupResponse,
+    TokenResponse,
+)
 from app.services.auth import (
     BusinessSelectionRequiredError,
     EmailAlreadyRegisteredError,
@@ -61,3 +68,16 @@ def login_endpoint(data: LoginRequest, db: Session = Depends(get_db)) -> TokenRe
             status_code=status.HTTP_409_CONFLICT,
             detail={"message": "Choose a business to log in to.", "businesses": exc.businesses},
         )
+
+
+@router.get("/me", response_model=MeResponse, responses={401: {"description": "Not authenticated."}})
+def me(context: CurrentContext = Depends(get_current_context)) -> MeResponse:
+    """Who am I? Returns the logged-in user and their current business."""
+    return MeResponse(
+        user_id=context.user.id,
+        email=context.user.email,
+        full_name=context.user.full_name,
+        tenant_id=context.tenant.id,
+        tenant_name=context.tenant.name,
+        role=context.role,
+    )

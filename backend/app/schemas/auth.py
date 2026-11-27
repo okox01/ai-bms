@@ -78,3 +78,15 @@ class TokenResponse(BaseModel):
     tenant_id: uuid.UUID
     tenant_name: str
     role: str
+
+
+
+class MeResponse(BaseModel):
+    """The logged-in user and the business they are working in."""
+
+    user_id: uuid.UUID
+    email: EmailStr
+    full_name: str
+    tenant_id: uuid.UUID
+    tenant_name: str
+    role: str
