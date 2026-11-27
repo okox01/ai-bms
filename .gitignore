@@ -1,0 +1,13 @@
+# Secrets — never commit real credentials
+.env
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Node
+node_modules/
+dist/
+# Editors / OS
+.vscode/
+.DS_Store

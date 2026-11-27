@@ -1,0 +1,28 @@
+import logging
+
+from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="AI-BMS API", version="0.1.0")
+
+
+@app.get("/health")
+def health() -> dict:
+    """Liveness: is the API process running?"""
+    return {"status": "ok"}
+
+
+@app.get("/health/db")
+def health_db(db: Session = Depends(get_db)) -> dict:
+    """Readiness: can the API actually reach the database?"""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        logger.exception("Database health check failed")
+        raise HTTPException(status_code=503, detail="database unavailable") from exc
+    return {"status": "ok", "database": "reachable"}
