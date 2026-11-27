@@ -48,3 +48,33 @@ class SignupResponse(BaseModel):
     user_id: uuid.UUID
     email: EmailStr
     role: str
+
+
+
+class LoginRequest(BaseModel):
+    """What a user sends to log in."""
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+    tenant_id: uuid.UUID | None = None  # only needed if the user belongs to several businesses
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def strip_email(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        return value.lower()
+
+
+class TokenResponse(BaseModel):
+    """What the API sends back after a successful login."""
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int  # seconds until the token expires
+    tenant_id: uuid.UUID
+    tenant_name: str
+    role: str
