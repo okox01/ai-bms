@@ -23,6 +23,8 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "name", name="uq_products_tenant_id_name"),
         UniqueConstraint("tenant_id", "sku", name="uq_products_tenant_id_sku"),
+        # Lets product_units point at (tenant_id, id): same-business guarantee.
+        UniqueConstraint("tenant_id", "id", name="uq_products_tenant_id_id"),
         # The category must belong to the same business as the product.
         ForeignKeyConstraint(
             ["tenant_id", "category_id"],
