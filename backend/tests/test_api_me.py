@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from sqlalchemy import delete, update
@@ -54,13 +54,18 @@ def test_garbage_token_is_rejected(client):
 
 def test_expired_token_is_rejected(client):
     signup_and_login(client)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with SessionLocal() as db:
         user = db.query(User).one()
         tenant = db.query(Tenant).one()
     expired = jwt.encode(
-        {"sub": str(user.id), "tenant_id": str(tenant.id), "type": "access",
-         "iat": now - timedelta(hours=1), "exp": now - timedelta(minutes=1)},
+        {
+            "sub": str(user.id),
+            "tenant_id": str(tenant.id),
+            "type": "access",
+            "iat": now - timedelta(hours=1),
+            "exp": now - timedelta(minutes=1),
+        },
         get_settings().jwt_secret_key,
         algorithm="HS256",
     )

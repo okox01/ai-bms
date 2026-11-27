@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -13,7 +13,7 @@ TENANT_ID = uuid.uuid4()
 
 def make_token(**overrides) -> str:
     """Build a token by hand, so tests can create broken or expired ones."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(USER_ID),
         "tenant_id": str(TENANT_ID),
@@ -48,9 +48,13 @@ def test_tampered_token_is_rejected():
 
 def test_token_signed_with_another_secret_is_rejected():
     forged = jwt.encode(
-        {"sub": str(USER_ID), "tenant_id": str(TENANT_ID), "type": "access",
-         "iat": datetime.now(timezone.utc),
-         "exp": datetime.now(timezone.utc) + timedelta(minutes=30)},
+        {
+            "sub": str(USER_ID),
+            "tenant_id": str(TENANT_ID),
+            "type": "access",
+            "iat": datetime.now(UTC),
+            "exp": datetime.now(UTC) + timedelta(minutes=30),
+        },
         "an-attacker-guessed-secret-that-is-long-enough",
         algorithm="HS256",
     )
@@ -59,7 +63,7 @@ def test_token_signed_with_another_secret_is_rejected():
 
 
 def test_expired_token_is_rejected():
-    expired = make_token(exp=datetime.now(timezone.utc) - timedelta(seconds=1))
+    expired = make_token(exp=datetime.now(UTC) - timedelta(seconds=1))
     with pytest.raises(InvalidTokenError):
         decode_access_token(expired)
 
@@ -86,7 +90,7 @@ def test_malformed_tokens_are_rejected(bad_token):
 
 
 def test_token_missing_tenant_is_rejected():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     token = jwt.encode(
         {"sub": str(USER_ID), "type": "access", "iat": now, "exp": now + timedelta(minutes=5)},
         get_settings().jwt_secret_key,

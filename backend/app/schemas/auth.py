@@ -50,7 +50,6 @@ class SignupResponse(BaseModel):
     role: str
 
 
-
 class LoginRequest(BaseModel):
     """What a user sends to log in."""
 
@@ -78,7 +77,6 @@ class TokenResponse(BaseModel):
     tenant_id: uuid.UUID
     tenant_name: str
     role: str
-
 
 
 class MeResponse(BaseModel):

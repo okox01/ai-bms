@@ -23,7 +23,9 @@ def test_email_is_lowercased_and_trimmed():
 
 
 def test_names_are_trimmed_but_password_is_not():
-    data = SignupRequest(**{**VALID, "business_name": "  Rahman Traders  ", "password": " MyPassword123 "})
+    data = SignupRequest(
+        **{**VALID, "business_name": "  Rahman Traders  ", "password": " MyPassword123 "}
+    )
     assert data.business_name == "Rahman Traders"
     assert data.password == " MyPassword123 "
 

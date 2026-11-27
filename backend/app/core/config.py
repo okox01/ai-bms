@@ -4,7 +4,6 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 # config.py lives at ai-bms/backend/app/core/config.py, so .env is three folders up:
 # parents[0] = core, parents[1] = app, parents[2] = backend, parents[3] = ai-bms
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"

@@ -1,6 +1,6 @@
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
@@ -45,7 +45,7 @@ class TokenData:
 def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
     """Create a signed, short-lived token for this user acting in this business."""
     settings = get_settings()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "tenant_id": str(tenant_id),

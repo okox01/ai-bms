@@ -4,13 +4,15 @@ from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api import auth, team
 from app.core.database import get_db
-from app.api import auth,team
+
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI-BMS API", version="0.1.0")
 app.include_router(auth.router)
 app.include_router(team.router)
+
 
 @app.get("/health")
 def health() -> dict:

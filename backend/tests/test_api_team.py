@@ -13,8 +13,12 @@ def signup(client, business_name: str, full_name: str, email: str) -> str:
     """Create a business with its owner. Returns the tenant id."""
     response = client.post(
         "/auth/signup",
-        json={"business_name": business_name, "full_name": full_name,
-              "email": email, "password": PASSWORD},
+        json={
+            "business_name": business_name,
+            "full_name": full_name,
+            "email": email,
+            "password": PASSWORD,
+        },
     )
     assert response.status_code == 201
     return response.json()["tenant_id"]

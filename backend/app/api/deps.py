@@ -47,6 +47,7 @@ def require_roles(*allowed_roles: str):
 
     return check_role
 
+
 def _not_authenticated() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -66,7 +67,7 @@ def get_current_context(
     try:
         token = decode_access_token(credentials.credentials)
     except InvalidTokenError:
-        raise _not_authenticated()
+        raise _not_authenticated() from None
 
     # The token proves who they WERE when they logged in. The database says
     # whether they are STILL allowed: user active, business active, still a member.

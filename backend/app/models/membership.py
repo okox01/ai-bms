@@ -16,9 +16,7 @@ class Membership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("role IN ('owner', 'manager', 'sales')", name="role_valid"),
     )
 
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE")
-    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("tenants.id", ondelete="CASCADE"), index=True
     )

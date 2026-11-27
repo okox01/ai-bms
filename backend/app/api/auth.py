@@ -36,7 +36,7 @@ def signup(data: SignupRequest, db: Session = Depends(get_db)) -> SignupResponse
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="An account with this email already exists.",
-        )
+        ) from None
 
 
 @router.post(
@@ -57,20 +57,22 @@ def login_endpoint(data: LoginRequest, db: Session = Depends(get_db)) -> TokenRe
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
     except NoBusinessAccessError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You don't have access to an active business.",
-        )
+        ) from None
     except BusinessSelectionRequiredError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"message": "Choose a business to log in to.", "businesses": exc.businesses},
-        )
+        ) from None
 
 
-@router.get("/me", response_model=MeResponse, responses={401: {"description": "Not authenticated."}})
+@router.get(
+    "/me", response_model=MeResponse, responses={401: {"description": "Not authenticated."}}
+)
 def me(context: CurrentContext = Depends(get_current_context)) -> MeResponse:
     """Who am I? Returns the logged-in user and their current business."""
     return MeResponse(

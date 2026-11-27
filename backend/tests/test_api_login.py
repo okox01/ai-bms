@@ -48,7 +48,9 @@ def test_wrong_password_and_unknown_email_look_identical(client):
     unknown_email = client.post("/auth/login", json={**LOGIN, "email": "nobody@example.com"})
 
     assert wrong_password.status_code == unknown_email.status_code == 401
-    assert wrong_password.json() == unknown_email.json() == {"detail": "Incorrect email or password."}
+    assert (
+        wrong_password.json() == unknown_email.json() == {"detail": "Incorrect email or password."}
+    )
 
 
 def test_deactivated_user_cannot_log_in(client):
