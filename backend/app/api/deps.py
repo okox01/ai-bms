@@ -23,6 +23,30 @@ class CurrentContext:
     role: str
 
 
+# Every role that exists. Must match the check constraint on memberships.role.
+VALID_ROLES = frozenset({"owner", "manager", "sales"})
+
+
+def require_roles(*allowed_roles: str):
+    """Build a dependency that only lets the given roles through.
+
+    Usage:  context: CurrentContext = Depends(require_roles("owner", "manager"))
+    """
+    unknown = set(allowed_roles) - VALID_ROLES
+    if not allowed_roles or unknown:
+        # Fails when the app starts, so a typo like "manger" can never reach production.
+        raise ValueError(f"Invalid roles for require_roles: {sorted(unknown) or 'none given'}")
+
+    def check_role(context: CurrentContext = Depends(get_current_context)) -> CurrentContext:
+        if context.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You don't have permission to do this.",
+            )
+        return context
+
+    return check_role
+
 def _not_authenticated() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
