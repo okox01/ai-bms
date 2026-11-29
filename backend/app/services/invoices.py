@@ -1,9 +1,9 @@
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.time import business_today
 from app.models import (
@@ -16,7 +16,13 @@ from app.models import (
     Tenant,
     User,
 )
-from app.schemas.invoices import InvoiceCreate, InvoiceItemOut, InvoiceOut, InvoiceSummary
+from app.schemas.invoices import (
+    InvoiceCancel,
+    InvoiceCreate,
+    InvoiceItemOut,
+    InvoiceOut,
+    InvoiceSummary,
+)
 from app.services.ledger import customer_balance
 from app.services.stock import UnknownUnitError, unit_factor
 
@@ -26,6 +32,10 @@ THREE_PLACES = Decimal("0.001")
 
 class InvoiceNotFoundError(Exception):
     """No invoice with this id exists IN THIS BUSINESS."""
+
+
+class AlreadyCancelledError(Exception):
+    """This invoice has already been cancelled."""
 
 
 class CustomerNotFoundError(Exception):
@@ -214,16 +224,66 @@ def create_invoice(
     return get_invoice(db, tenant_id, invoice.id)
 
 
+def cancel_invoice(
+    db: Session, tenant_id: uuid.UUID, user: User, invoice_id: uuid.UUID, data: InvoiceCancel
+) -> InvoiceOut:
+    """Cancel a posted invoice: put its stock back and remove it from the customer's baki.
+
+    The invoice itself is kept (with its number) and marked cancelled; nothing is deleted.
+    """
+    # Lock the invoice so two people can't cancel it at the same moment
+    # (which would put its stock back twice).
+    invoice = db.scalar(
+        select(Invoice)
+        .where(Invoice.id == invoice_id, Invoice.tenant_id == tenant_id)
+        .with_for_update()
+    )
+    if invoice is None:
+        raise InvoiceNotFoundError
+    if invoice.status == "cancelled":
+        db.rollback()  # release the lock
+        raise AlreadyCancelledError
+
+    items = db.scalars(
+        select(InvoiceItem).where(
+            InvoiceItem.tenant_id == tenant_id, InvoiceItem.invoice_id == invoice.id
+        )
+    )
+    for item in items:
+        db.add(
+            StockMovement(
+                tenant_id=tenant_id,
+                product_id=item.product_id,
+                movement_type="sale_return",
+                quantity=item.quantity,
+                unit_cost=item.unit_cost,
+                note=f"Cancelled invoice #{invoice.invoice_no}",
+                invoice_id=invoice.id,
+                created_by=user.id,
+            )
+        )
+    invoice.status = "cancelled"
+    invoice.cancelled_at = datetime.now(UTC)
+    invoice.cancelled_by = user.id
+    invoice.cancel_reason = data.reason
+    db.commit()
+    return get_invoice(db, tenant_id, invoice.id)
+
+
 def get_invoice(db: Session, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> InvoiceOut:
+    # Two different people can be linked to one invoice (who made it, who cancelled it),
+    # so the users table is joined twice under different names.
+    creator, canceller = aliased(User), aliased(User)
     row = db.execute(
-        select(Invoice, Party.name, User.full_name)
+        select(Invoice, Party.name, creator.full_name, canceller.full_name)
         .join(Party, Party.id == Invoice.party_id)
-        .join(User, User.id == Invoice.created_by)
+        .join(creator, creator.id == Invoice.created_by)
+        .outerjoin(canceller, canceller.id == Invoice.cancelled_by)
         .where(Invoice.id == invoice_id, Invoice.tenant_id == tenant_id)
     ).first()
     if row is None:
         raise InvoiceNotFoundError
-    invoice, party_name, created_by_name = row
+    invoice, party_name, created_by_name, cancelled_by_name = row
 
     paid_at_sale = db.scalar(
         select(func.coalesce(func.sum(Payment.amount), 0)).where(
@@ -252,6 +312,9 @@ def get_invoice(db: Session, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Inv
         note=invoice.note,
         created_by_name=created_by_name,
         created_at=invoice.created_at,
+        cancelled_at=invoice.cancelled_at,
+        cancelled_by_name=cancelled_by_name,
+        cancel_reason=invoice.cancel_reason,
         items=[
             InvoiceItemOut(
                 product_id=item.product_id,

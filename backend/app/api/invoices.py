@@ -4,10 +4,11 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentContext, get_current_context
+from app.api.deps import CurrentContext, get_current_context, require_roles
 from app.core.database import get_db
-from app.schemas.invoices import InvoiceCreate, InvoiceOut, InvoiceSummary
+from app.schemas.invoices import InvoiceCancel, InvoiceCreate, InvoiceOut, InvoiceSummary
 from app.services.invoices import (
+    AlreadyCancelledError,
     CreditLimitExceededError,
     CustomerNotFoundError,
     DiscountTooLargeError,
@@ -15,6 +16,7 @@ from app.services.invoices import (
     InvoiceNotFoundError,
     PaidTooMuchError,
     ProductUnavailableError,
+    cancel_invoice,
     create_invoice,
     get_invoice,
     list_invoices,
@@ -111,4 +113,34 @@ def get_one_invoice(
     except InvoiceNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found."
+        ) from None
+
+
+@router.post(
+    "/{invoice_id}/cancel",
+    response_model=InvoiceOut,
+    responses={
+        404: {"description": "Not found."},
+        409: {"description": "Already cancelled."},
+    },
+)
+def post_cancel(
+    invoice_id: uuid.UUID,
+    data: InvoiceCancel,
+    context: CurrentContext = Depends(require_roles("owner", "manager")),
+    db: Session = Depends(get_db),
+) -> InvoiceOut:
+    """Cancel an invoice: its stock goes back and it no longer counts as baki.
+
+    Owners and managers only. The invoice keeps its number and stays visible as cancelled.
+    """
+    try:
+        return cancel_invoice(db, context.tenant.id, context.user, invoice_id, data)
+    except InvoiceNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found."
+        ) from None
+    except AlreadyCancelledError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="This invoice is already cancelled."
         ) from None

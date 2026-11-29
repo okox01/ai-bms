@@ -45,6 +45,14 @@ class InvoiceCreate(BaseModel):
         return self
 
 
+class InvoiceCancel(BaseModel):
+    """Why the invoice is being cancelled. Required, so every cancellation can be explained."""
+
+    reason: str = Field(min_length=3, max_length=255)
+
+    _strip = field_validator("reason", mode="before")(strip_text)
+
+
 class InvoiceItemOut(BaseModel):
     product_id: uuid.UUID
     product_name: str
@@ -69,6 +77,9 @@ class InvoiceOut(BaseModel):
     note: str | None
     created_by_name: str
     created_at: datetime
+    cancelled_at: datetime | None
+    cancelled_by_name: str | None
+    cancel_reason: str | None
     items: list[InvoiceItemOut]
 
 
