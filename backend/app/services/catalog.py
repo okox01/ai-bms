@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from app.schemas.catalog import (
     ProductCreate,
     ProductOut,
     ProductUnitOut,
+    ProductUpdate,
 )
 
 
@@ -166,13 +167,70 @@ def get_product(
     return _product_out(product, units, show_cost)
 
 
-def list_products(db: Session, tenant_id: uuid.UUID, show_cost: bool) -> list[ProductOut]:
-    products = list(
-        db.scalars(
-            select(Product)
-            .where(Product.tenant_id == tenant_id, Product.is_active.is_(True))
-            .order_by(Product.name)
+def _escape_like(text: str) -> str:
+    """Make %, _ and backslashes in the search text match themselves, not act as wildcards."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def list_products(
+    db: Session,
+    tenant_id: uuid.UUID,
+    show_cost: bool,
+    *,
+    search: str | None = None,
+    category_id: uuid.UUID | None = None,
+    include_inactive: bool = False,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[ProductOut]:
+    query = select(Product).where(Product.tenant_id == tenant_id)
+    if not include_inactive:
+        query = query.where(Product.is_active.is_(True))
+    if category_id is not None:
+        query = query.where(Product.category_id == category_id)
+    if search:
+        pattern = f"%{_escape_like(search.strip())}%"
+        query = query.where(
+            or_(
+                Product.name.ilike(pattern, escape="\\"),
+                Product.sku.ilike(pattern, escape="\\"),
+            )
         )
-    )
+    # Sort by name, then id, so pages never overlap or skip when names are equal.
+    query = query.order_by(Product.name, Product.id).limit(limit).offset(offset)
+
+    products = list(db.scalars(query))
     units = _units_by_product(db, [p.id for p in products])
     return [_product_out(p, units[p.id], show_cost) for p in products]
+
+
+def update_product(
+    db: Session,
+    tenant_id: uuid.UUID,
+    product_id: uuid.UUID,
+    data: ProductUpdate,
+    show_cost: bool,
+) -> ProductOut:
+    product = db.scalar(
+        select(Product).where(Product.id == product_id, Product.tenant_id == tenant_id)
+    )
+    if product is None:
+        raise ProductNotFoundError
+
+    changes = data.model_dump(exclude_unset=True)  # only the fields the client sent
+    if changes.get("category_id") is not None:
+        _get_category(db, tenant_id, changes["category_id"])
+    for field, value in changes.items():
+        setattr(product, field, value)
+
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        field = _PRODUCT_UNIQUE_RULES.get(getattr(exc.orig.diag, "constraint_name", None))
+        if field:
+            raise DuplicateProductError(field) from exc
+        raise
+
+    db.refresh(product)
+    return get_product(db, tenant_id, product.id, show_cost)

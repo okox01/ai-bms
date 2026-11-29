@@ -1,7 +1,7 @@
 import uuid
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CategoryIn(BaseModel):
@@ -82,3 +82,35 @@ class ProductOut(BaseModel):
     reorder_level: Decimal | None
     is_active: bool
     units: list[ProductUnitOut]
+
+
+class ProductUpdate(BaseModel):
+    """Fields an owner or manager may change. Only the fields SENT are changed.
+
+    base_unit and units are deliberately absent: changing what "1" means after stock
+    has been counted would silently corrupt every quantity. Unknown fields are rejected.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    sku: str | None = Field(default=None, max_length=64)
+    category_id: uuid.UUID | None = None
+    cost_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    sale_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    reorder_level: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=3)
+    is_active: bool | None = None
+
+    _strip_text = field_validator("name", "sku", mode="before")(_strip)
+
+    @field_validator("sku")
+    @classmethod
+    def empty_sku_means_none(cls, value: str | None) -> str | None:
+        return value or None
+
+    @model_validator(mode="after")
+    def required_fields_cannot_be_cleared(self) -> "ProductUpdate":
+        for field in ("name", "cost_price", "sale_price", "is_active"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be empty.")
+        return self
