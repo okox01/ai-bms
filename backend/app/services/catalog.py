@@ -13,6 +13,7 @@ from app.schemas.catalog import (
     ProductUnitOut,
     ProductUpdate,
 )
+from app.services.search import contains_pattern
 
 
 class CategoryNotFoundError(Exception):
@@ -167,11 +168,6 @@ def get_product(
     return _product_out(product, units, show_cost)
 
 
-def _escape_like(text: str) -> str:
-    """Make %, _ and backslashes in the search text match themselves, not act as wildcards."""
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def list_products(
     db: Session,
     tenant_id: uuid.UUID,
@@ -189,7 +185,7 @@ def list_products(
     if category_id is not None:
         query = query.where(Product.category_id == category_id)
     if search:
-        pattern = f"%{_escape_like(search.strip())}%"
+        pattern = contains_pattern(search)
         query = query.where(
             or_(
                 Product.name.ilike(pattern, escape="\\"),
