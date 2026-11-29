@@ -1,0 +1,100 @@
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import CurrentContext, get_current_context
+from app.core.database import get_db
+from app.schemas.invoices import InvoiceCreate, InvoiceOut, InvoiceSummary
+from app.services.invoices import (
+    CustomerNotFoundError,
+    DiscountTooLargeError,
+    InsufficientStockError,
+    InvoiceNotFoundError,
+    ProductUnavailableError,
+    create_invoice,
+    get_invoice,
+    list_invoices,
+)
+from app.services.stock import UnknownUnitError
+
+router = APIRouter(prefix="/invoices", tags=["invoices"])
+
+
+def _unprocessable(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+
+
+@router.post(
+    "",
+    response_model=InvoiceOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        409: {"description": "Not enough stock for a line."},
+        422: {"description": "Invalid input, unknown customer, product or unit."},
+    },
+)
+def post_invoice(
+    data: InvoiceCreate,
+    context: CurrentContext = Depends(get_current_context),
+    db: Session = Depends(get_db),
+) -> InvoiceOut:
+    """Create a sale. Every role may sell."""
+    try:
+        return create_invoice(db, context.tenant.id, context.user, data)
+    except CustomerNotFoundError:
+        raise _unprocessable("Customer not found.") from None
+    except ProductUnavailableError:
+        raise _unprocessable("A product was not found or is inactive.") from None
+    except UnknownUnitError as exc:
+        raise _unprocessable(f"No unit called '{exc}' for this product.") from None
+    except DiscountTooLargeError:
+        raise _unprocessable("The discount cannot be larger than the subtotal.") from None
+    except InsufficientStockError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message": "Not enough stock.",
+                "product": exc.product_name,
+                "available": str(exc.available),
+            },
+        ) from None
+
+
+@router.get("", response_model=list[InvoiceSummary])
+def get_invoices(
+    party_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    context: CurrentContext = Depends(get_current_context),
+    db: Session = Depends(get_db),
+) -> list[InvoiceSummary]:
+    """Invoices of the current business, newest first."""
+    return list_invoices(
+        db,
+        context.tenant.id,
+        party_id=party_id,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{invoice_id}", response_model=InvoiceOut, responses={404: {"description": "Not found."}}
+)
+def get_one_invoice(
+    invoice_id: uuid.UUID,
+    context: CurrentContext = Depends(get_current_context),
+    db: Session = Depends(get_db),
+) -> InvoiceOut:
+    try:
+        return get_invoice(db, context.tenant.id, invoice_id)
+    except InvoiceNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found."
+        ) from None

@@ -36,7 +36,7 @@ def _current_stock(db: Session, tenant_id: uuid.UUID, product_id: uuid.UUID) -> 
     return Decimal(total)
 
 
-def _factor(db: Session, product: Product, unit: str | None) -> Decimal:
+def unit_factor(db: Session, product: Product, unit: str | None) -> Decimal:
     """How many base units one `unit` holds. The base unit itself is 1."""
     if unit is None or unit.lower() == product.base_unit.lower():
         return Decimal(1)
@@ -76,7 +76,7 @@ def record_movement(db: Session, tenant_id: uuid.UUID, user: User, data: Movemen
     if product is None:
         raise ProductNotFoundError
 
-    base_quantity = (data.quantity * _factor(db, product, data.unit)).quantize(
+    base_quantity = (data.quantity * unit_factor(db, product, data.unit)).quantize(
         THREE_PLACES, rounding=ROUND_HALF_UP
     )
     if data.movement_type in STOCK_OUT:
