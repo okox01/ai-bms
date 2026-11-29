@@ -2,6 +2,7 @@ from app.models.category import Category
 from app.models.invoice import Invoice, InvoiceItem
 from app.models.membership import Membership
 from app.models.party import Party
+from app.models.payment import Payment
 from app.models.product import Product
 from app.models.product_unit import ProductUnit
 from app.models.stock_movement import StockMovement
@@ -14,6 +15,7 @@ __all__ = [
     "InvoiceItem",
     "Membership",
     "Party",
+    "Payment",
     "Product",
     "ProductUnit",
     "StockMovement",
