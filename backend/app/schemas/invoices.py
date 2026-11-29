@@ -5,6 +5,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.common import strip_text
+from app.schemas.payments import PaymentMethod
 
 
 class InvoiceLineIn(BaseModel):
@@ -29,8 +30,12 @@ class InvoiceCreate(BaseModel):
     items: list[InvoiceLineIn] = Field(min_length=1, max_length=100)
     discount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
     note: str | None = Field(default=None, max_length=255)
+    # Money handed over at the counter with this sale. The rest becomes baki.
+    paid_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
+    payment_method: PaymentMethod = "cash"
+    payment_reference: str | None = Field(default=None, max_length=100)
 
-    _strip = field_validator("note", mode="before")(strip_text)
+    _strip = field_validator("note", "payment_reference", mode="before")(strip_text)
 
     @model_validator(mode="after")
     def each_product_once(self) -> "InvoiceCreate":
@@ -60,6 +65,7 @@ class InvoiceOut(BaseModel):
     subtotal: Decimal
     discount: Decimal
     total: Decimal
+    paid_at_sale: Decimal
     note: str | None
     created_by_name: str
     created_at: datetime

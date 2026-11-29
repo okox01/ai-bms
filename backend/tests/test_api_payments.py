@@ -183,10 +183,12 @@ def test_statement_is_a_khata_with_running_balance(client, owner, soap):
 
 
 def test_dues_list_biggest_first_and_flags_over_limit(client, owner, soap):
-    karim = customer(client, owner, "Karim Store", credit_limit="1000")
+    karim = customer(client, owner, "Karim Store")
     rafiq = customer(client, owner, "Rafiq Enterprise")
     paid_up = customer(client, owner, "Hasan Traders")
-    invoice(client, owner, karim, soap, 15)  # 1500, over his 1000 limit
+    invoice(client, owner, karim, soap, 15)  # 1500
+    # The owner later lowers Karim's limit below what he already owes.
+    client.patch(f"/parties/{karim}", json={"credit_limit": "1000"}, headers=owner)
     invoice(client, owner, rafiq, soap, 30)  # 3000
     invoice(client, owner, paid_up, soap, 2)  # 200
     pay(client, owner, paid_up, 200)

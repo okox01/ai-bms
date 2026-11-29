@@ -6,8 +6,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.time import business_today
-from app.models import Invoice, InvoiceItem, Party, Product, StockMovement, Tenant, User
+from app.models import (
+    Invoice,
+    InvoiceItem,
+    Party,
+    Payment,
+    Product,
+    StockMovement,
+    Tenant,
+    User,
+)
 from app.schemas.invoices import InvoiceCreate, InvoiceItemOut, InvoiceOut, InvoiceSummary
+from app.services.ledger import customer_balance
 from app.services.stock import UnknownUnitError, unit_factor
 
 CENT = Decimal("0.01")
@@ -28,6 +38,20 @@ class ProductUnavailableError(Exception):
 
 class DiscountTooLargeError(Exception):
     """The discount is bigger than the invoice subtotal."""
+
+
+class PaidTooMuchError(Exception):
+    """More money was handed over than the invoice total."""
+
+
+class CreditLimitExceededError(Exception):
+    """The unpaid part of this sale would push the customer past their credit limit."""
+
+    def __init__(self, balance: Decimal, credit_limit: Decimal):
+        super().__init__(str(balance))
+        self.balance = balance
+        self.credit_limit = credit_limit
+        self.available = max(credit_limit - balance, Decimal("0.00"))
 
 
 class InsufficientStockError(Exception):
@@ -105,6 +129,18 @@ def create_invoice(
         subtotal = sum((total for *_, total in lines), Decimal(0))
         if data.discount > subtotal:
             raise DiscountTooLargeError
+        total = subtotal - data.discount
+        if data.paid_amount > total:
+            raise PaidTooMuchError
+
+        # Credit check: only the UNPAID part of this sale adds to the baki. A customer
+        # over their limit can still buy if they pay in full. The business row is locked
+        # above, so no other invoice can change this customer's baki while we decide.
+        unpaid = total - data.paid_amount
+        if party.credit_limit is not None and unpaid > 0:
+            balance = customer_balance(db, tenant_id, party.id)
+            if balance + unpaid > party.credit_limit:
+                raise CreditLimitExceededError(balance, party.credit_limit)
 
         invoice = Invoice(
             tenant_id=tenant_id,
@@ -113,7 +149,7 @@ def create_invoice(
             invoice_date=business_today(),
             subtotal=subtotal,
             discount=data.discount,
-            total=subtotal - data.discount,
+            total=total,
             note=data.note,
             created_by=user.id,
         )
@@ -147,6 +183,21 @@ def create_invoice(
                     created_by=user.id,
                 )
             )
+        if data.paid_amount > 0:
+            db.add(
+                Payment(
+                    tenant_id=tenant_id,
+                    party_id=party.id,
+                    direction="in",
+                    method=data.payment_method,
+                    amount=data.paid_amount,
+                    payment_date=invoice.invoice_date,
+                    reference=data.payment_reference,
+                    note=f"Paid with invoice #{invoice.invoice_no}",
+                    invoice_id=invoice.id,
+                    created_by=user.id,
+                )
+            )
         db.commit()  # everything above is saved together, and all locks are released
     except (
         CustomerNotFoundError,
@@ -154,6 +205,8 @@ def create_invoice(
         UnknownUnitError,
         InsufficientStockError,
         DiscountTooLargeError,
+        PaidTooMuchError,
+        CreditLimitExceededError,
     ):
         db.rollback()  # undo everything, including the invoice number, and release locks
         raise
@@ -172,6 +225,12 @@ def get_invoice(db: Session, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Inv
         raise InvoiceNotFoundError
     invoice, party_name, created_by_name = row
 
+    paid_at_sale = db.scalar(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.tenant_id == tenant_id, Payment.invoice_id == invoice.id
+        )
+    )
+
     items = db.execute(
         select(InvoiceItem, Product.name)
         .join(Product, Product.id == InvoiceItem.product_id)
@@ -189,6 +248,7 @@ def get_invoice(db: Session, tenant_id: uuid.UUID, invoice_id: uuid.UUID) -> Inv
         subtotal=invoice.subtotal,
         discount=invoice.discount,
         total=invoice.total,
+        paid_at_sale=Decimal(paid_at_sale).quantize(CENT),
         note=invoice.note,
         created_by_name=created_by_name,
         created_at=invoice.created_at,

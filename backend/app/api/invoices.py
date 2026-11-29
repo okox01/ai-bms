@@ -8,10 +8,12 @@ from app.api.deps import CurrentContext, get_current_context
 from app.core.database import get_db
 from app.schemas.invoices import InvoiceCreate, InvoiceOut, InvoiceSummary
 from app.services.invoices import (
+    CreditLimitExceededError,
     CustomerNotFoundError,
     DiscountTooLargeError,
     InsufficientStockError,
     InvoiceNotFoundError,
+    PaidTooMuchError,
     ProductUnavailableError,
     create_invoice,
     get_invoice,
@@ -31,7 +33,7 @@ def _unprocessable(detail: str) -> HTTPException:
     response_model=InvoiceOut,
     status_code=status.HTTP_201_CREATED,
     responses={
-        409: {"description": "Not enough stock for a line."},
+        409: {"description": "Not enough stock, or the customer's credit limit is reached."},
         422: {"description": "Invalid input, unknown customer, product or unit."},
     },
 )
@@ -51,6 +53,18 @@ def post_invoice(
         raise _unprocessable(f"No unit called '{exc}' for this product.") from None
     except DiscountTooLargeError:
         raise _unprocessable("The discount cannot be larger than the subtotal.") from None
+    except PaidTooMuchError:
+        raise _unprocessable("The amount paid cannot be more than the invoice total.") from None
+    except CreditLimitExceededError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message": "This sale would exceed the customer's credit limit.",
+                "balance": str(exc.balance),
+                "credit_limit": str(exc.credit_limit),
+                "available": str(exc.available),
+            },
+        ) from None
     except InsufficientStockError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
