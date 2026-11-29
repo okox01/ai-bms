@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, String, text
+from sqlalchemy import Boolean, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -15,3 +15,5 @@ class Tenant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     locale: Mapped[str] = mapped_column(String(5), server_default="bn")
     currency: Mapped[str] = mapped_column(String(3), server_default="BDT")
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # The number the next invoice of this business will get (1, 2, 3...).
+    next_invoice_no: Mapped[int] = mapped_column(Integer, server_default="1")
