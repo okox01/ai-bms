@@ -4,7 +4,16 @@ from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import auth, categories, invoices, parties, products, stock, team
+from app.api import (
+    auth,
+    categories,
+    invoices,
+    parties,
+    payments,
+    products,
+    stock,
+    team,
+)
 from app.core.database import get_db
 
 logger = logging.getLogger(__name__)
@@ -17,6 +26,7 @@ app.include_router(products.router)
 app.include_router(stock.router)
 app.include_router(parties.router)
 app.include_router(invoices.router)
+app.include_router(payments.router)
 
 
 @app.get("/health")
