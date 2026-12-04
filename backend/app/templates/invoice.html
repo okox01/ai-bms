@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>Invoice #{{ invoice.invoice_no }} - {{ business.name }}</title>
+<style>
+  {% if size == "80mm" %}
+  @page { size: 80mm auto; margin: 3mm; }
+  body { width: 74mm; font-size: 11px; }
+  .wide { display: none; }
+  {% else %}
+  @page { size: A4; margin: 12mm; }
+  body { font-size: 13px; }
+  {% endif %}
+  body {
+    margin: 0 auto;
+    color: #000;
+    font-family: "Noto Sans Bengali", "Hind Siliguri", "Nirmala UI", "Vrinda", system-ui, sans-serif;
+  }
+  h1 { font-size: 1.6em; margin: 0; }
+  .center { text-align: center; }
+  .right { text-align: right; }
+  .muted { color: #444; }
+  header { border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
+  .meta { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 4px 3px; border-bottom: 1px solid #bbb; vertical-align: top; }
+  th { text-align: left; border-bottom: 1.5px solid #000; }
+  .totals { margin-top: 6px; margin-left: auto; width: {{ "100%" if size == "80mm" else "45%" }}; }
+  .totals td { border: none; padding: 2px 3px; }
+  .grand td { border-top: 1.5px solid #000; font-weight: bold; font-size: 1.1em; }
+  .cancelled {
+    border: 3px solid #b00; color: #b00; font-weight: bold; font-size: 1.4em;
+    text-align: center; padding: 6px; margin-bottom: 8px;
+  }
+  footer { margin-top: 18px; }
+  .signatures { display: flex; justify-content: space-between; margin-top: 40px; }
+  .signatures span { border-top: 1px solid #000; padding-top: 3px; min-width: 35%; text-align: center; }
+  @media screen { body { padding: 16px; background: #fff; } }
+</style>
+</head>
+<body>
+  <header class="center">
+    <h1>{{ business.name }}</h1>
+    {% if business.address %}<div>{{ business.address }}</div>{% endif %}
+    {% if business.phone %}<div>Phone: {{ business.phone }}</div>{% endif %}
+  </header>
+
+  {% if invoice.status == "cancelled" %}
+  <div class="cancelled">CANCELLED{% if invoice.cancel_reason %}: {{ invoice.cancel_reason }}{% endif %}</div>
+  {% endif %}
+
+  <div class="meta">
+    <div>
+      <strong>Bill to:</strong> {{ party.name }}<br>
+      {% if party.phone %}{{ party.phone }}<br>{% endif %}
+      {% if party.address %}{{ party.address }}{% endif %}
+    </div>
+    <div class="right">
+      <strong>Invoice #{{ invoice.invoice_no }}</strong><br>
+      Date: {{ invoice.invoice_date.strftime("%d/%m/%Y") }}<br>
+      <span class="muted">By: {{ invoice.created_by_name }}</span>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th class="wide">#</th>
+        <th>Item</th>
+        <th class="right">Qty</th>
+        <th class="right">Rate</th>
+        <th class="right">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in invoice.items %}
+      <tr>
+        <td class="wide">{{ loop.index }}</td>
+        <td>{{ item.product_name }}</td>
+        <td class="right">
+          {{ item.unit_quantity | qty }} {{ item.unit_name }}
+        </td>
+        <td class="right">{{ (item.line_total / item.unit_quantity) | taka }}</td>
+        <td class="right">{{ item.line_total | taka }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="totals">
+    <tr><td>Subtotal</td><td class="right">{{ invoice.subtotal | taka }}</td></tr>
+    {% if invoice.discount %}
+    <tr><td>Discount</td><td class="right">-{{ invoice.discount | taka }}</td></tr>
+    {% endif %}
+    <tr class="grand"><td>Total (Tk)</td><td class="right">{{ invoice.total | taka }}</td></tr>
+    <tr><td>Paid</td><td class="right">{{ invoice.paid_at_sale | taka }}</td></tr>
+    <tr><td><strong>Due on this invoice</strong></td><td class="right"><strong>{{ due_on_invoice | taka }}</strong></td></tr>
+    {% if total_due is not none %}
+    <tr><td>Total due as of {{ printed_on.strftime("%d/%m/%Y") }}</td><td class="right">{{ total_due | taka }}</td></tr>
+    {% endif %}
+  </table>
+
+  {% if invoice.note %}<p><strong>Note:</strong> {{ invoice.note }}</p>{% endif %}
+
+  <footer>
+    {% if size != "80mm" %}
+    <div class="signatures"><span>Customer's signature</span><span>Authorised signature</span></div>
+    {% endif %}
+    <p class="center muted">Thank you for your business.</p>
+  </footer>
+</body>
+</html>

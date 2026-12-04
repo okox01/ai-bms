@@ -1,7 +1,9 @@
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentContext, get_current_context, require_roles
@@ -21,6 +23,7 @@ from app.services.invoices import (
     get_invoice,
     list_invoices,
 )
+from app.services.printing import render_invoice
 from app.services.stock import UnknownUnitError
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
@@ -144,3 +147,28 @@ def post_cancel(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="This invoice is already cancelled."
         ) from None
+
+
+@router.get(
+    "/{invoice_id}/print",
+    response_class=HTMLResponse,
+    responses={404: {"description": "Not found."}},
+)
+def print_invoice(
+    invoice_id: uuid.UUID,
+    size: Literal["a4", "80mm"] = "a4",
+    context: CurrentContext = Depends(get_current_context),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """The invoice as a printable page. a4 for normal printers, 80mm for receipt printers.
+
+    The browser prints it, or saves it as a PDF. Bangla text renders correctly.
+    """
+    try:
+        page = render_invoice(db, context.tenant, invoice_id, size)
+    except InvoiceNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found."
+        ) from None
+    # Customer names and dues: don't let browsers or proxies keep a copy.
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})

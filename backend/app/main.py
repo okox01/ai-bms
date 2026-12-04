@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api import (
     auth,
+    business,
     categories,
     expenses,
     imports,
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="AI-BMS API", version="0.1.0")
 app.include_router(auth.router)
 app.include_router(team.router)
+app.include_router(business.router)
 app.include_router(categories.router)
 app.include_router(products.router)
 app.include_router(stock.router)
