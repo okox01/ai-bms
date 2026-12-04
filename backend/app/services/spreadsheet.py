@@ -1,6 +1,7 @@
 """Read and write simple one-sheet Excel files: a header row, then one record per row."""
 
 import zipfile
+from datetime import datetime, time
 from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
@@ -26,6 +27,15 @@ def cell_text(value) -> str | None:
     """
     if value is None:
         return None
+    """Turn any cell into trimmed text, or None if it's empty.
+
+    Excel stores 70 as 70.0; we want "70", not "70.0", so whole floats become ints.
+    A date cell arrives as a datetime at midnight; we want just "2026-11-30".
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime) and value.time() == time(0):
+        value = value.date()
     if isinstance(value, float) and value.is_integer():
         value = int(value)
     text = str(value).strip()

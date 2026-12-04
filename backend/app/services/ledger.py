@@ -64,7 +64,10 @@ def _received(tenant_id: uuid.UUID):
 
 
 def customer_balance(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID) -> Decimal:
-    """Baki = posted invoices - payments received."""
+    """Baki = opening balance + posted invoices - payments received."""
+    opening = db.scalar(
+        select(Party.opening_receivable).where(Party.id == party_id, Party.tenant_id == tenant_id)
+    )
     invoiced = db.scalar(
         select(func.coalesce(func.sum(Invoice.total), 0)).where(
             Invoice.tenant_id == tenant_id,
@@ -80,7 +83,7 @@ def customer_balance(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID) -> 
         )
     )
     # quantize: with no rows, SUM gives a plain 0; money is always shown as 0.00.
-    return (Decimal(invoiced) - Decimal(received)).quantize(CENT)
+    return (Decimal(opening or 0) + Decimal(invoiced) - Decimal(received)).quantize(CENT)
 
 
 def record_payment(db: Session, tenant_id: uuid.UUID, user: User, data: PaymentIn) -> PaymentOut:
@@ -149,9 +152,16 @@ def list_payments(
     return [_payment_out(p, party_name, user_name) for p, party_name, user_name in rows]
 
 
-def _aging(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID, today: date) -> Aging:
-    """Spread all money received over invoices, oldest first (FIFO), then age what's left."""
-    invoices = db.execute(
+def _aging(db: Session, tenant_id: uuid.UUID, party: Party, today: date) -> Aging:
+    """Spread all money received over invoices, oldest first (FIFO), then age what's left.
+
+    The opening balance is the oldest debt of all, so payments clear it first.
+    """
+    party_id = party.id
+    debts = []
+    if party.opening_receivable > 0:
+        debts.append((party.opening_date, party.opening_receivable))
+    debts += db.execute(
         select(Invoice.invoice_date, Invoice.total)
         .where(
             Invoice.tenant_id == tenant_id,
@@ -171,13 +181,13 @@ def _aging(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID, today: date) 
     )
 
     buckets = {"days_0_30": ZERO, "days_31_60": ZERO, "days_61_90": ZERO, "days_over_90": ZERO}
-    for invoice_date, total in invoices:
-        covered = min(unspent, total)
+    for debt_date, amount in debts:
+        covered = min(unspent, amount)
         unspent -= covered
-        still_owed = total - covered
+        still_owed = amount - covered
         if still_owed == 0:
             continue
-        age = (today - invoice_date).days
+        age = (today - debt_date).days
         if age <= 30:
             key = "days_0_30"
         elif age <= 60:
@@ -202,7 +212,7 @@ def balance_of(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID) -> Balanc
         balance=balance,
         credit_limit=party.credit_limit,
         available_credit=available,
-        aging=_aging(db, tenant_id, party.id, business_today()),
+        aging=_aging(db, tenant_id, party, business_today()),
     )
 
 
@@ -239,6 +249,18 @@ def statement(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID) -> list[St
     rows = db.execute(select(entries).order_by(entries.c.entry_date, entries.c.created_at)).all()
 
     lines, running = [], ZERO
+    if party.opening_receivable > 0:
+        running = party.opening_receivable
+        lines.append(
+            StatementLine(
+                entry_date=party.opening_date,
+                kind="opening",
+                description="Opening balance (old khata)",
+                debit=running,
+                credit=ZERO,
+                balance=running,
+            )
+        )
     for row in rows:
         debit = row.amount if row.kind == "invoice" else ZERO
         credit = row.amount if row.kind == "payment" else ZERO
@@ -263,7 +285,11 @@ def statement(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID) -> list[St
 def dues(db: Session, tenant_id: uuid.UUID) -> list[DueOut]:
     """Every customer who owes money, biggest baki first, in ONE query."""
     invoiced, received = _invoiced(tenant_id), _received(tenant_id)
-    balance = func.coalesce(invoiced.c.amount, 0) - func.coalesce(received.c.amount, 0)
+    balance = (
+        Party.opening_receivable
+        + func.coalesce(invoiced.c.amount, 0)
+        - func.coalesce(received.c.amount, 0)
+    )
     rows = db.execute(
         select(Party, balance.label("balance"))
         .outerjoin(invoiced, invoiced.c.party_id == Party.id)

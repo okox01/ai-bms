@@ -7,8 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.time import business_today
 from app.models import Category, Party, Product, StockMovement, User
 from app.schemas.imports import ImportResult, PartyImportRow, ProductImportRow, RowError
+from app.services.parties import apply_opening
 from app.services.spreadsheet import build_template, read_rows
 
 PRODUCT_COLUMNS = (
@@ -23,8 +25,26 @@ PRODUCT_COLUMNS = (
 )
 PRODUCT_EXAMPLE = ("Lux Soap 100g", "LUX-100", "Soap", "piece", 70, 85, 50, 1440)
 
-PARTY_COLUMNS = ("name", "party_type", "phone", "address", "credit_limit")
-PARTY_EXAMPLE = ("Karim Store", "customer", "01712345678", "Mirpur 10, Dhaka", 50000)
+PARTY_COLUMNS = (
+    "name",
+    "party_type",
+    "phone",
+    "address",
+    "credit_limit",
+    "opening_receivable",
+    "opening_payable",
+    "opening_date",
+)
+PARTY_EXAMPLE = (
+    "Karim Store",
+    "customer",
+    "01712345678",
+    "Mirpur 10, Dhaka",
+    50000,
+    12500,
+    0,
+    "2026-11-30",
+)
 
 
 class ImportConflictError(Exception):
@@ -167,11 +187,15 @@ def import_parties(db: Session, tenant_id: uuid.UUID, content: bytes) -> ImportR
         db.scalars(select(Party.phone).where(Party.tenant_id == tenant_id, Party.phone.in_(phones)))
     )
     _check_unique(valid, "phone", "Phone", taken_phones, errors)
+    today = business_today()
+    for row_number, data in valid:
+        if data.opening_date is not None and data.opening_date > today:
+            errors.append(RowError(row=row_number, message="opening_date is in the future."))
     if errors:
         raise ImportRejectedError(sorted(errors, key=lambda e: e.row))
 
-    db.add_all(
-        Party(
+    for _, data in valid:
+        party = Party(
             tenant_id=tenant_id,
             name=data.name,
             party_type=data.party_type,
@@ -179,7 +203,7 @@ def import_parties(db: Session, tenant_id: uuid.UUID, content: bytes) -> ImportR
             address=data.address,
             credit_limit=data.credit_limit,
         )
-        for _, data in valid
-    )
+        apply_opening(party, data.opening_receivable, data.opening_payable, data.opening_date)
+        db.add(party)
     _commit(db)
     return ImportResult(created=len(valid))

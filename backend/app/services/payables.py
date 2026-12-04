@@ -53,7 +53,11 @@ def _paid_out(tenant_id: uuid.UUID):
 
 def _payable_query(tenant_id: uuid.UUID):
     purchased, paid = _purchased(tenant_id), _paid_out(tenant_id)
-    balance = func.coalesce(purchased.c.amount, 0) - func.coalesce(paid.c.amount, 0)
+    balance = (
+        Party.opening_payable
+        + func.coalesce(purchased.c.amount, 0)
+        - func.coalesce(paid.c.amount, 0)
+    )
     query = (
         select(Party, balance.label("balance"))
         .outerjoin(purchased, purchased.c.party_id == Party.id)
@@ -73,7 +77,7 @@ def _out(party: Party, amount) -> PayableOut:
 
 
 def payable_of(db: Session, tenant_id: uuid.UUID, party_id: uuid.UUID) -> PayableOut:
-    """What we owe one supplier = posted purchases - payments made to them."""
+    """What we owe one supplier = opening balance + posted purchases - payments made to them."""
     party = _supplier(db, tenant_id, party_id)
     query, _ = _payable_query(tenant_id)
     _, amount = db.execute(query.where(Party.id == party.id)).one()

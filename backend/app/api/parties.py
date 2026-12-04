@@ -6,13 +6,15 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentContext, get_current_context, require_roles
 from app.core.database import get_db
-from app.schemas.parties import PartyCreate, PartyOut, PartyUpdate
+from app.schemas.parties import OpeningBalance, PartyCreate, PartyOut, PartyUpdate
 from app.services.parties import (
     DuplicatePhoneError,
+    InvalidOpeningError,
     PartyNotFoundError,
     create_party,
     get_party,
     list_parties,
+    set_opening,
     update_party,
 )
 
@@ -23,6 +25,10 @@ DUPLICATE_PHONE = HTTPException(
     status_code=status.HTTP_409_CONFLICT,
     detail="Another customer or supplier already has this phone number.",
 )
+
+
+def invalid_opening(exc: InvalidOpeningError) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.message)
 
 
 @router.post(
@@ -41,6 +47,8 @@ def post_party(
         return create_party(db, context.tenant.id, data)
     except DuplicatePhoneError:
         raise DUPLICATE_PHONE from None
+    except InvalidOpeningError as exc:
+        raise invalid_opening(exc) from None
 
 
 @router.get("", response_model=list[PartyOut])
@@ -95,3 +103,28 @@ def patch_party(
         raise NOT_FOUND from None
     except DuplicatePhoneError:
         raise DUPLICATE_PHONE from None
+    except InvalidOpeningError as exc:
+        raise invalid_opening(exc) from None
+
+
+@router.put(
+    "/{party_id}/opening",
+    response_model=PartyOut,
+    responses={404: {"description": "Not found."}, 422: {"description": "Invalid balance."}},
+)
+def put_opening(
+    party_id: uuid.UUID,
+    data: OpeningBalance,
+    context: CurrentContext = Depends(require_roles("owner")),
+    db: Session = Depends(get_db),
+) -> PartyOut:
+    """Correct the old-khata balance of a customer or supplier. Owner only.
+
+    This changes every balance computed from it, so only the owner may do it.
+    """
+    try:
+        return set_opening(db, context.tenant.id, party_id, data)
+    except PartyNotFoundError:
+        raise NOT_FOUND from None
+    except InvalidOpeningError as exc:
+        raise invalid_opening(exc) from None

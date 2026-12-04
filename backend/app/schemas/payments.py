@@ -65,10 +65,10 @@ class BalanceOut(BaseModel):
 
 
 class StatementLine(BaseModel):
-    """One row of a customer's khata: an invoice (adds) or a payment (subtracts)."""
+    """One row of a customer's khata. Opening balance and invoices add; payments subtract."""
 
     entry_date: date
-    kind: Literal["invoice", "payment"]
+    kind: Literal["opening", "invoice", "payment"]
     description: str
     debit: Decimal
     credit: Decimal
