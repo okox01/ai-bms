@@ -1,4 +1,5 @@
 from app.models.category import Category
+from app.models.expense import Expense
 from app.models.invoice import Invoice, InvoiceItem
 from app.models.membership import Membership
 from app.models.party import Party
@@ -12,6 +13,7 @@ from app.models.user import User
 
 __all__ = [
     "Category",
+    "Expense",
     "Invoice",
     "InvoiceItem",
     "Membership",

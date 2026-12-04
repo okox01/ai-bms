@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api import (
     auth,
     categories,
+    expenses,
     invoices,
     parties,
     payables,
@@ -31,6 +32,7 @@ app.include_router(invoices.router)
 app.include_router(payments.router)
 app.include_router(purchases.router)
 app.include_router(payables.router)
+app.include_router(expenses.router)
 
 
 @app.get("/health")
