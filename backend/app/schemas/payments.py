@@ -82,3 +82,30 @@ class DueOut(BaseModel):
     balance: Decimal
     credit_limit: Decimal | None
     over_limit: bool
+
+
+class SupplierPaymentIn(BaseModel):
+    """Money paid to a supplier."""
+
+    party_id: uuid.UUID
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    method: PaymentMethod = "cash"
+    payment_date: date | None = None
+    reference: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=255)
+
+    _strip = field_validator("reference", "note", mode="before")(strip_text)
+
+    @field_validator("reference", "note")
+    @classmethod
+    def blank_means_none(cls, value: str | None) -> str | None:
+        return value or None
+
+
+class PayableOut(BaseModel):
+    """What the business owes one supplier. Negative means we paid in advance."""
+
+    party_id: uuid.UUID
+    name: str
+    phone: str | None
+    balance: Decimal
