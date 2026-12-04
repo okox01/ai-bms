@@ -63,6 +63,12 @@ class StockMovement(UUIDPrimaryKeyMixin, TenantScopedMixin, Base):
             name="fk_stock_movements_tenant_id_invoice_id_invoices",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_id"],
+            ["purchases.tenant_id", "purchases.id"],
+            name="fk_stock_movements_tenant_id_purchase_id_purchases",
+            ondelete="RESTRICT",
+        ),
         # Fast "history of one product" and "stock of one product" queries.
         Index(
             "ix_stock_movements_tenant_id_product_id_created_at",
@@ -78,5 +84,6 @@ class StockMovement(UUIDPrimaryKeyMixin, TenantScopedMixin, Base):
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     note: Mapped[str | None] = mapped_column(String(255))
     invoice_id: Mapped[uuid.UUID | None]
+    purchase_id: Mapped[uuid.UUID | None]
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -5,6 +5,7 @@ from app.models.party import Party
 from app.models.payment import Payment
 from app.models.product import Product
 from app.models.product_unit import ProductUnit
+from app.models.purchase import Purchase, PurchaseItem
 from app.models.stock_movement import StockMovement
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -18,6 +19,8 @@ __all__ = [
     "Payment",
     "Product",
     "ProductUnit",
+    "Purchase",
+    "PurchaseItem",
     "StockMovement",
     "Tenant",
     "User",

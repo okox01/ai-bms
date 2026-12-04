@@ -17,3 +17,4 @@ class Tenant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     # The number the next invoice of this business will get (1, 2, 3...).
     next_invoice_no: Mapped[int] = mapped_column(Integer, server_default="1")
+    next_purchase_no: Mapped[int] = mapped_column(Integer, server_default="1")
