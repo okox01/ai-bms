@@ -11,6 +11,7 @@ from app.api import (
     parties,
     payments,
     products,
+    purchases,
     stock,
     team,
 )
@@ -27,6 +28,7 @@ app.include_router(stock.router)
 app.include_router(parties.router)
 app.include_router(invoices.router)
 app.include_router(payments.router)
+app.include_router(purchases.router)
 
 
 @app.get("/health")
